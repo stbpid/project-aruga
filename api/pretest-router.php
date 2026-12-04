@@ -1,11 +1,11 @@
 <?php
 /**
- * Pretest Router — the ONLY server endpoint for the v2 and v3 pretest apps.
+ * Pretest Router — the ONLY server endpoint for the v2, v3 and v4 pretest apps.
  *
- * Form version: requests with &v=3 use the v3 questions, tester list and
- * pretest_*_v3 database functions. No v (or v=2) is v2, so the v2 app and
- * /pretestv2result work unchanged. ping, logout, results-login and
- * results-logout are shared by both versions.
+ * Form version: requests with &v=3 or &v=4 use that version's questions, tester
+ * list and pretest_*_v3 / _v4 database functions. No v (or v=2) is v2, so the
+ * v2 app and /pretestv2result work unchanged. ping, logout, results-login and
+ * results-logout are shared by all versions.
  *
  *   - action=ping     (GET)  connection check, no database call
  *   - action=login    (POST) Interviewer Code login (pretest users only)
@@ -58,15 +58,14 @@ const PRETEST_UUID_RE = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 const PRETEST_MAX_BODY = 262144; // 256 KB is far above a real profile
 
 $pretestV = $_GET['v'] ?? '2';
-if ($pretestV !== '2' && $pretestV !== '3') {
+if (!in_array($pretestV, ['2', '3', '4'], true)) {
     sendResponse(false, 'Unknown form version', null, 400);
 }
-$pretestIsV3 = $pretestV === '3';
 
-/** Database function for this form version: v3 adds the "_v3" suffix. */
+/** Database function for this form version: v3 and v4 add "_v3" / "_v4". */
 function pretestFn($name) {
-    global $pretestIsV3;
-    return $pretestIsV3 ? $name . '_v3' : $name;
+    global $pretestV;
+    return $pretestV === '2' ? $name : $name . '_v' . $pretestV;
 }
 
 // ----------------------------------------------------------------
@@ -150,7 +149,12 @@ const PRETEST_V3_REGIONS = [
     'Region III (Central Luzon)' => 'R3',
 ];
 
-// Answer keys are the pretest.v2_profiles / v3_profiles column names: s2_1,
+// v4 covers NCR only for now.
+const PRETEST_V4_REGIONS = [
+    'NCR (National Capital Region)' => 'NCR',
+];
+
+// Answer keys are the pretest.v2_profiles / v3_profiles / v4_profiles column names: s2_1,
 // s4b_10, s6_2a, s2_5_region, s7_1a, s11_1a_met, s12_functional_note, ...
 const PRETEST_ANSWER_KEY_RE = '/^s[0-9]{1,2}[a-z]?_[a-z0-9_]{1,40}$/';
 const PRETEST_ARRAY_KEYS    = ['s3_types'];
@@ -215,11 +219,11 @@ function pretestValidateAnswers($answers) {
 }
 
 /**
- * Checks the v3 answers (same idea as v2). The child's full name is optional
+ * Checks the v3 and v4 answers (same idea as v2; only $regions differs). The child's full name is optional
  * in v3, so the preferred name is required instead. Age is recalculated here
  * from the date of birth rather than trusted from the device.
  */
-function pretestValidateAnswersV3($answers) {
+function pretestValidateAnswersV3($answers, $regions) {
     [$clean, $errors] = pretestCleanAnswers($answers, PRETEST_V3_ARRAY_KEYS);
     if ($errors === ['answers']) return [[], $errors];
 
@@ -237,7 +241,7 @@ function pretestValidateAnswersV3($answers) {
     if (!in_array($clean['s2_5'] ?? '', ['Male', 'Female', 'Other'], true)) $errors[] = 's2_5';
     if (($clean['s2_2'] ?? '') !== '' && !preg_match('/^[0-9 \-]{1,30}$/', $clean['s2_2'])) $errors[] = 's2_2';
 
-    if (!isset(PRETEST_V3_REGIONS[$clean['s2_6_region'] ?? ''])) $errors[] = 's2_6_region';
+    if (!isset($regions[$clean['s2_6_region'] ?? ''])) $errors[] = 's2_6_region';
     foreach (['s2_6_province', 's2_6_city', 's2_6_barangay'] as $k) {
         if (($clean[$k] ?? '') === '') $errors[] = $k;
     }
@@ -331,9 +335,10 @@ switch ($action) {
             sendResponse(false, 'Missing or invalid record ID.', null, 400);
         }
 
-        [$answers, $problems] = $pretestIsV3
-            ? pretestValidateAnswersV3($in['answers'] ?? null)
-            : pretestValidateAnswers($in['answers'] ?? null);
+        $regions = ['2' => PRETEST_V2_REGIONS, '3' => PRETEST_V3_REGIONS, '4' => PRETEST_V4_REGIONS][$pretestV];
+        [$answers, $problems] = $pretestV === '2'
+            ? pretestValidateAnswers($in['answers'] ?? null)
+            : pretestValidateAnswersV3($in['answers'] ?? null, $regions);
         if ($problems) {
             sendResponse(false, 'Some required answers are missing or invalid.', ['fields' => $problems], 422);
         }
@@ -365,9 +370,7 @@ switch ($action) {
         $rpc = supabaseRPC(pretestFn('pretest_submit_assessment'), [
             'p_session_id'     => $sessionId,
             'p_interviewer_id' => $interviewerId,
-            'p_region_code'    => $pretestIsV3
-                ? PRETEST_V3_REGIONS[$answers['s2_6_region']]
-                : PRETEST_V2_REGIONS[$answers['s2_5_region']],
+            'p_region_code'    => $regions[$answers[$pretestV === '2' ? 's2_5_region' : 's2_6_region']],
             'p_data'           => $data,
         ]);
 
