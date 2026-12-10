@@ -65,17 +65,38 @@
     .pt-chart-empty { text-align:center; color:var(--gray-400); font-size:0.75rem; padding:2.5rem 0; }
     #pt-tip { display:none; position:fixed; background:#1e293b; color:#fff; border-radius:0.5rem; padding:0.4rem 0.75rem; font-size:0.7rem; pointer-events:none; z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,0.2); white-space:nowrap; }
     @media (max-width: 760px) { .pt-chart-grid { grid-template-columns:1fr; } }
+    .pt-status-row { display:flex; align-items:center; gap:0.5rem; width:100%; padding:0.2rem 0.35rem; border:0; border-radius:0.375rem; background:none; font-family:inherit; color:var(--dark); text-align:left; cursor:pointer; transition:background 0.13s; }
+    .pt-status-row:hover { background:var(--blue-light); }
+    .pt-status-row:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
 
     /* Detail view */
     .pt-section-title { font-size:0.8125rem; font-weight:700; color:var(--dark); margin:0 0 0.75rem; }
     .pt-fields { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:0.75rem 1.5rem; }
     .pt-field-label { font-size:0.68rem; font-weight:600; color:var(--gray-500); text-transform:uppercase; letter-spacing:0.03em; }
     .pt-field-value { font-size:0.8125rem; color:var(--dark); word-break:break-word; white-space:pre-wrap; }
+    .pt-score-hero { display:flex; align-items:center; gap:2.5rem; padding:1.5rem 2rem; margin-bottom:1rem; background:#faf7f2; border-radius:0.75rem; }
+    .pt-gauge { position:relative; flex-shrink:0; width:15rem; }
+    .pt-gauge svg { display:block; width:100%; height:auto; }
+    .pt-gauge-value { position:absolute; left:0; right:0; bottom:1.5rem; text-align:center; font-size:3rem; font-weight:800; color:var(--dark); line-height:1; }
+    .pt-gauge-sub { text-align:center; font-size:0.8125rem; color:var(--gray-500); margin-top:0.25rem; }
+    .pt-score-head { display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.625rem; }
+    .pt-score-title { font-size:1.375rem; font-weight:700; color:var(--dark); }
+    .pt-score-pill { padding:0.25rem 0.875rem; border-radius:999px; color:#fff; font-size:0.875rem; font-weight:700; }
+    .pt-score-desc { font-size:0.9375rem; line-height:1.7; color:var(--gray-600); max-width:48rem; }
+    .pt-score-note { font-size:0.72rem; color:var(--gray-400); margin-top:0.5rem; }
+    .pt-score-table td, .pt-score-table th { white-space:nowrap; }
+    .pt-score-table td:first-child { white-space:normal; min-width:12rem; }
+    .pt-score-table .num { text-align:right; }
+    .pt-score-table tfoot td { padding:0.75rem 0.875rem; font-weight:700; color:var(--dark); border-top:1px solid var(--border); }
+    .pt-range { display:inline-block; padding:0.15rem 0.6rem; border-radius:999px; background:var(--blue-light); color:var(--blue); font-weight:600; }
+    .pt-score-skip { font-size:0.68rem; font-weight:600; color:#d97706; margin-left:0.375rem; }
     .pt-feedback { font-size:0.8125rem; background:#fffbeb; border:1px solid #fde68a; border-radius:0.5rem; padding:0.625rem 0.875rem; margin-bottom:0.5rem; }
 
     @media (max-width: 640px) {
       .pt-topbar { padding:0.625rem 1rem; }
       .dash-content { padding:1rem; }
+      .pt-score-hero { flex-direction:column; gap:1.25rem; padding:1.25rem; text-align:center; }
+      .pt-score-head { justify-content:center; }
     }
   </style>
 </head>
@@ -185,10 +206,10 @@
           <div class="card-header">
             <div>
               <div class="card-title">Assessment Status</div>
-              <div class="card-subtitle">Vulnerability ratings</div>
+              <div class="card-subtitle" id="pt-status-subtitle">—</div>
             </div>
           </div>
-          <div class="pt-chart-empty">Not rated yet. Ratings will appear here once the v4 scoring is final.</div>
+          <div id="pt-status-chart" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem 1rem 1.25rem;gap:0.75rem;"></div>
         </div>
       </div>
 
@@ -281,6 +302,9 @@
           <select id="pt-disability" class="btn btn-secondary btn-sm pt-filter" style="font-family:inherit;font-size:0.72rem;cursor:pointer;padding:0 0.5rem;">
             <option value="">All Disabilities</option>
           </select>
+          <select id="pt-rating" class="btn btn-secondary btn-sm pt-filter" style="font-family:inherit;font-size:0.72rem;cursor:pointer;padding:0 0.5rem;">
+            <option value="">All Ratings</option>
+          </select>
           <button class="btn btn-secondary btn-sm" id="pt-reset">Reset</button>
           <span style="font-size:0.72rem;color:var(--gray-500);white-space:nowrap;" id="pt-count">—</span>
         </div>
@@ -294,11 +318,13 @@
                 <th data-sort="age" style="cursor:pointer;user-select:none;white-space:nowrap;">Age <span class="material-symbols-outlined pt-sort-icon" style="font-size:0.8rem;vertical-align:middle;color:var(--gray-400);">unfold_more</span></th>
                 <th>Disability</th>
                 <th data-sort="barangay" style="cursor:pointer;user-select:none;white-space:nowrap;">Barangay <span class="material-symbols-outlined pt-sort-icon" style="font-size:0.8rem;vertical-align:middle;color:var(--gray-400);">unfold_more</span></th>
+                <th data-sort="score" style="cursor:pointer;user-select:none;white-space:nowrap;" title="Total score, 42 to 210">Score <span class="material-symbols-outlined pt-sort-icon" style="font-size:0.8rem;vertical-align:middle;color:var(--gray-400);">unfold_more</span></th>
+                <th data-sort="rating" style="cursor:pointer;user-select:none;white-space:nowrap;">Rating <span class="material-symbols-outlined pt-sort-icon" style="font-size:0.8rem;vertical-align:middle;color:var(--gray-400);">unfold_more</span></th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody id="pt-tbody">
-              <tr><td colspan="5" style="text-align:center;color:var(--gray-400);padding:2rem;font-size:0.75rem;">Loading...</td></tr>
+              <tr><td colspan="7" style="text-align:center;color:var(--gray-400);padding:2rem;font-size:0.75rem;">Loading...</td></tr>
             </tbody>
           </table>
         </div>
@@ -352,6 +378,56 @@
     ['s11_', 'Step 10 · Priority Needs and Referral'],
     ['s12_', 'Step 11 · Summary'],
   ];
+
+  // Scoring Mechanism (consultant, Dec 2026): total T = sum of Domains 2–9,
+  // 42 to 210. Each indicator is scored 1–5 by column (1 = most difficult,
+  // 5 = best). An indicator with sub-questions counts as ONE indicator, scored
+  // as the average of its sub-questions. Only 1–5 questions count; Yes/No and
+  // record-only items (learning arrangement, income, DSA use, travel time,
+  // caregiver dependency, follow-ups) are left out. Each domain is
+  // [title, indicators]; an indicator lists the answer columns behind it.
+  const DOMAINS = [
+    ['Child Care and Family Support', [['s4_1_1'], ['s4_1_2'], ['s4_1_3'], ['s4_2'], ['s4_3']]],
+    ['Education and Participation', [['s5_2'], ['s5_3'], ['s5_4'], ['s5_5']]],
+    ['Health, Rehabilitation and Assistive Devices', [['s6_1'], ['s6_2'], ['s6_3'], ['s6_4'], ['s6_5']]],
+    ['Caregiver Capacity and Support', [['s7_1a', 's7_1b', 's7_1c', 's7_1d', 's7_1e', 's7_1f'], ['s7_2'], ['s7_3'], ['s7_4'], ['s7_5'], ['s7_6']]],
+    ['Household Economic Situation', [['s8_3'], ['s8_4'], ['s8_5'], ['s8_6']]],
+    ['Social Protection and Entitlements', [['s9_1'], ['s9_3'], ['s9_4_1', 's9_4_2', 's9_4_3', 's9_4_4', 's9_4_5'],
+      ['s9_6a_1', 's9_6a_2', 's9_6a_3', 's9_6a_4', 's9_6a_5'], ['s9_6b_1', 's9_6b_2'], ['s9_6c_1', 's9_6c_2', 's9_6c_3', 's9_6c_4']]],
+    ['Environmental Barriers', [['s10_1'], ['s10_2'], ['s10_3'], ['s10_5']]],
+    ['Priority Needs and Referral', [['s11_1a'], ['s11_1b'], ['s11_1c'], ['s11_1d'], ['s11_1e'], ['s11_1f'], ['s11_2'], ['s11_3']]],
+  ];
+  const T_MIN = 42, T_MAX = 210;
+  // [name, lowest score, badge class, description] — Provisional Classification
+  // Bands. A LOW total means MORE gaps. Classified at full precision, so an
+  // exact 98 is Moderate and an exact 154 is High.
+  const RATINGS = [
+    ['Low', 42, 'badge-red', 'Responses indicate extensive or serious gaps across several domains. Prioritize a comprehensive assessment and coordinated case response. Assign clear responsibilities, facilitate appropriate services and referrals, and arrange closer and more frequent follow-up. Urgency must still be assessed separately.'],
+    ['Moderate', 98, 'badge-orange', 'Responses indicate several or substantial gaps in support, care, access, or household capacity. Develop a targeted and coordinated support plan, identify the responsible offices or service providers, facilitate necessary referrals, and monitor whether the agreed assistance is received.'],
+    ['High', 154, 'badge-green', 'Responses generally indicate fewer or less extensive gaps in support, care, and access to services. Maintain appropriate support and routine monitoring, while addressing any specific unmet need identified in an individual item or domain. A high total score does not rule out an urgent concern.'],
+  ];
+
+  // likert: { column: '1'–'5' }. Every 1–5 question is required, so a total is
+  // only given when all 42 indicators have an answer; otherwise total is null
+  // ("not scored") and the domain table shows what is missing.
+  function scoreOf(likert) {
+    const domains = DOMAINS.map(([title, indicators]) => {
+      let sum = 0, answered = 0;
+      indicators.forEach(keys => {
+        const vals = keys.map(k => Number(likert?.[k])).filter(v => v >= 1 && v <= 5);
+        if (vals.length) { sum += vals.reduce((a, b) => a + b, 0) / vals.length; answered++; }
+      });
+      return { title, sum, answered, count: indicators.length, min: indicators.length, max: indicators.length * 5 };
+    });
+    const complete = domains.every(d => d.answered === d.count);
+    const total = complete ? domains.reduce((a, d) => a + d.sum, 0) : null;
+    const rating = total === null ? null : RATINGS.filter(r => total >= r[1]).pop();
+    return { domains, total, rating };
+  }
+
+  function ratingBadge(rating) {
+    return rating ? `<span class="badge ${rating[2]}">${rating[0]}</span>` : '<span style="color:var(--gray-400);font-size:0.8rem;">—</span>';
+  }
 
   let token = null;
   let data = [], filtered = [], page = 0;
@@ -453,9 +529,19 @@
       if (err.message !== 'expired') $('pt-tbody').innerHTML = msgRow('Failed to load. ' + esc(err.message));
       return;
     }
+    data.forEach(r => {
+      r.scoring = scoreOf(r.likert);
+      r.score = r.scoring.total;
+      r.rating = r.scoring.rating ? r.scoring.rating[0] : '';
+    });
     renderStats();
     fillSelect('pt-region', 'All Barangays', data.map(r => r.barangay ? [r.barangay] : []));
     fillSelect('pt-disability', 'All Disabilities', data.map(r => r.disabilities || []));
+    // Ratings keep their Low → High order rather than alphabetical.
+    const sel = $('pt-rating'), keep = sel.value;
+    sel.innerHTML = '<option value="">All Ratings</option>' + RATINGS.map(([name]) =>
+      `<option value="${name}">${name} (${data.filter(r => r.rating === name).length})</option>`).join('');
+    sel.value = keep;
     applyFilters();
   }
 
@@ -580,8 +666,64 @@
         </div>`).join('');
     }
 
+    renderRatings();
     renderPerformance();
   }
+
+  // ── Assessment Status donut (vulnerability ratings) ──────────
+  // Shape and blues copied from the live dashboard's Assessment Status card.
+  // Darkest blue = Low (most gaps).
+  const STATUS_COLORS = { Low: '#1152d4', Moderate: '#3b82f6', High: '#bfdbfe' };
+
+  function renderRatings() {
+    const scored = data.filter(r => r.score !== null);
+    const unscored = data.length - scored.length;
+    $('pt-status-subtitle').textContent = `${scored.length.toLocaleString()} rated ${scored.length === 1 ? 'assessment' : 'assessments'}` +
+      (unscored ? ` · ${unscored.toLocaleString()} not scored` : '');
+    if (!scored.length) {
+      $('pt-status-chart').innerHTML = '<div class="pt-chart-empty">No data yet</div>';
+      return;
+    }
+    const counts = RATINGS.map(([name]) => ({ name, color: STATUS_COLORS[name], val: scored.filter(r => r.rating === name).length }));
+    const pct = v => Math.round(v / scored.length * 100);
+    const avg = scored.reduce((a, r) => a + r.score, 0) / scored.length;
+    const R = 68, C = 80, W = 24, circ = 2 * Math.PI * R;
+    let offset = 0;
+    const arcs = counts.filter(c => c.val).map(c => {
+      const dash = c.val / scored.length * circ;
+      const arc = `<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${c.color}" stroke-width="${W}" data-stroke="${W}"
+        stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${C} ${C})"
+        data-tip="${esc(`${c.name}: ${c.val.toLocaleString()} (${pct(c.val)}%)`)}" style="cursor:pointer;transition:stroke-width 0.2s,opacity 0.2s;"/>`;
+      offset += dash;
+      return arc;
+    }).join('');
+    $('pt-status-chart').innerHTML = `
+      <svg viewBox="0 0 160 160" width="160" height="160" style="overflow:visible;" role="img"
+           aria-label="${esc(counts.map(c => `${c.name} ${c.val}`).join(', '))}">
+        ${arcs}
+        <text x="${C}" y="${C - 8}" text-anchor="middle" dominant-baseline="middle" style="font-family:Poppins,sans-serif;font-size:16px;font-weight:800;fill:#111827;pointer-events:none;">${scored.length.toLocaleString()}</text>
+        <text x="${C}" y="${C + 10}" text-anchor="middle" dominant-baseline="middle" style="font-family:Poppins,sans-serif;font-size:8px;font-weight:600;fill:#9ca3af;letter-spacing:0.05em;pointer-events:none;">TOTAL</text>
+      </svg>
+      <div style="display:flex;flex-direction:column;gap:0.4rem;width:100%;max-width:200px;">
+        ${counts.map(c => `<button type="button" class="pt-status-row" data-rating="${c.name}" title="Show ${c.name} profiles in Pre-test Data">
+          <span style="width:10px;height:10px;border-radius:50%;background:${c.color};flex-shrink:0;"></span>
+          <span style="font-size:0.75rem;font-weight:600;flex:1;">${c.name}</span>
+          <span style="font-size:0.75rem;font-weight:700;">${c.val.toLocaleString()}</span>
+          <span style="font-size:0.7rem;color:var(--gray-400);width:32px;text-align:right;">${pct(c.val)}%</span>
+        </button>`).join('')}
+      </div>
+      <div style="font-size:0.72rem;color:var(--gray-500);text-align:center;">Average score <strong style="color:var(--dark);">${avg.toFixed(1)} / ${T_MAX}</strong></div>`;
+  }
+
+  $('pt-status-chart').addEventListener('click', e => {
+    const tile = e.target.closest('[data-rating]');
+    if (!tile) return;
+    $('pt-search').value = ''; $('pt-region').value = ''; $('pt-disability').value = '';
+    $('pt-rating').value = tile.dataset.rating;
+    applyFilters();
+    setTab('data');
+    window.scrollTo(0, 0);
+  });
 
   // ── Interviewer Performance: productivity table ──────────────
   // Time Profiled = sum of each interviewer's profile times, using the same
@@ -786,10 +928,12 @@
     const q = $('pt-search').value.trim().toLowerCase();
     const region = $('pt-region').value;
     const dis = $('pt-disability').value;
+    const rating = $('pt-rating').value;
     filtered = data.filter(r =>
       (!q || (r.name || '').toLowerCase().includes(q) || (r.aruga_id || '').toLowerCase().includes(q)) &&
       (!region || r.barangay === region) &&
-      (!dis || (r.disabilities || []).includes(dis)));
+      (!dis || (r.disabilities || []).includes(dis)) &&
+      (!rating || r.rating === rating));
     sortRows();
     page = 0;
     render();
@@ -800,6 +944,8 @@
     filtered.sort((a, b) => {
       let va, vb;
       if (sortCol === 'age') { va = parseInt(a.age) || 0; vb = parseInt(b.age) || 0; }
+      // Rating follows the score, so both sort Low → High; no score sorts first.
+      else if (sortCol === 'score' || sortCol === 'rating') { va = a.score ?? -1; vb = b.score ?? -1; }
       else { va = (a[sortCol] || '').toString().toLowerCase(); vb = (b[sortCol] || '').toString().toLowerCase(); }
       if (va < vb) return sortDir === 'asc' ? -1 : 1;
       if (va > vb) return sortDir === 'asc' ? 1 : -1;
@@ -821,7 +967,7 @@
   });
 
   function msgRow(text) {
-    return `<tr><td colspan="5" style="text-align:center;color:var(--gray-400);padding:2rem;font-size:0.75rem;">${text}</td></tr>`;
+    return `<tr><td colspan="7" style="text-align:center;color:var(--gray-400);padding:2rem;font-size:0.75rem;">${text}</td></tr>`;
   }
 
   function row(r) {
@@ -837,6 +983,8 @@
       <td>${esc(r.age ?? '—')}</td>
       <td>${disCell}</td>
       <td>${esc(r.barangay || '—')}</td>
+      <td style="font-weight:600;">${r.score === null ? '—' : r.score.toFixed(1)}</td>
+      <td>${ratingBadge(r.scoring.rating)}</td>
       <td><button class="btn btn-ghost btn-sm table-action-btn" data-view="${esc(r.assessment_id)}" title="View Details" aria-label="View details of ${esc(r.name)}"><span class="material-symbols-outlined" style="font-size:0.875rem;">visibility</span></button></td>
     </tr>`;
   }
@@ -877,8 +1025,9 @@
   $('pt-search').addEventListener('input', applyFilters);
   $('pt-region').addEventListener('change', applyFilters);
   $('pt-disability').addEventListener('change', applyFilters);
+  $('pt-rating').addEventListener('change', applyFilters);
   $('pt-reset').addEventListener('click', () => {
-    $('pt-search').value = ''; $('pt-region').value = ''; $('pt-disability').value = '';
+    $('pt-search').value = ''; $('pt-region').value = ''; $('pt-disability').value = ''; $('pt-rating').value = '';
     applyFilters();
   });
   $('pt-tbody').addEventListener('click', e => {
@@ -901,6 +1050,52 @@
     if (!iso) return '';
     const d = new Date(iso);
     return isNaN(d) ? '' : d.toLocaleString('en-PH', { year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  }
+
+  // Score card gauge and pill: warm severity colors (the Report chart uses blues).
+  const GAUGE_COLORS = { Low: '#c23b30', Moderate: '#e08a1e', High: '#3f9a5b' };
+
+  function scoreCard(s) {
+    const missing = s.domains.reduce((a, d) => a + d.count - d.answered, 0);
+    const rows = s.domains.map(d => `<tr>
+        <td>${esc(d.title)}</td>
+        <td class="num"><span class="pt-range">${d.min}–${d.max}</span></td>
+        <td class="num">${d.answered} / ${d.count}${d.answered < d.count ? `<span class="pt-score-skip">⚠ ${d.count - d.answered} no answer</span>` : ''}</td>
+        <td class="num">${d.answered ? d.sum.toFixed(1) : '—'} / ${d.max}</td>
+      </tr>`).join('');
+    const total = s.total === null ? '—' : s.total.toFixed(1);
+    // Half-circle gauge: the arc fills by the share of the 210 maximum.
+    const pct = s.total === null ? 0 : Math.min(100, Math.round(s.total / T_MAX * 100));
+    const arc = 'M 20 100 A 80 80 0 0 1 180 100';
+    const color = s.rating ? GAUGE_COLORS[s.rating[0]] : 'transparent';
+    return `<div class="card" style="margin-bottom:1rem;">
+      <div class="pt-score-hero">
+        <div class="pt-gauge">
+          <svg viewBox="0 0 200 112" role="img" aria-label="Score ${total} out of ${T_MAX}">
+            <path d="${arc}" fill="none" stroke="#efe6d8" stroke-width="26" pathLength="100"/>
+            ${pct ? `<path d="${arc}" fill="none" stroke="${color}" stroke-width="26" pathLength="100" stroke-dasharray="${pct} 100"/>` : ''}
+          </svg>
+          <div class="pt-gauge-value">${total}</div>
+          <div class="pt-gauge-sub">out of ${T_MAX}${s.total === null ? '' : ` · ${pct}%`}</div>
+        </div>
+        <div>
+          <div class="pt-score-head">
+            <span class="pt-score-title">Vulnerability Score</span>
+            ${s.rating ? `<span class="pt-score-pill" style="background:${color};">${s.rating[0]}</span>` : ''}
+          </div>
+          <div class="pt-score-desc">${s.rating ? esc(s.rating[3])
+            : `Not scored: ${missing} ${missing === 1 ? 'question has' : 'questions have'} no answer. Every 1–5 question must be answered to give a total.`}</div>
+          <div class="pt-score-note">Provisional bands: Low ${T_MIN}–under 98 · Moderate 98–under 154 · High 154–${T_MAX}. A lower score means more gaps.</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="dash-table pt-score-table">
+          <thead><tr><th>Domain</th><th class="num">Range</th><th class="num">Answered</th><th class="num">Score</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${T_MIN}–${T_MAX}</td><td></td><td class="num">${total} / ${T_MAX}</td></tr></tfoot>
+        </table>
+      </div>
+    </div>`;
   }
 
   async function openDetail(id) {
@@ -939,7 +1134,12 @@
         </div>
       </div>`;
 
-    let html = STEPS.map(([pre, title]) => section(title, groups.get(pre))).join('') + section('Other', other);
+    // Score from the full profile, so Domain 9 counts even if the list rows
+    // do not carry it yet.
+    const likert = {};
+    d.fields.forEach(f => { if (typeof f.value === 'string' || typeof f.value === 'number') likert[f.key] = String(f.value); });
+    let html = scoreCard(scoreOf(likert)) +
+      STEPS.map(([pre, title]) => section(title, groups.get(pre))).join('') + section('Other', other);
     if ((d.feedback || []).length) {
       html += `<div class="card" style="margin-bottom:1rem;">
         <div class="pt-section-title">Tester Feedback</div>
