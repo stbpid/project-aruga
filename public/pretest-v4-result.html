@@ -407,17 +407,23 @@
     ['High', 154, 'badge-green', 'Responses generally indicate fewer or less extensive gaps in support, care, and access to services. Maintain appropriate support and routine monitoring, while addressing any specific unmet need identified in an individual item or domain. A high total score does not rule out an urgent concern.'],
   ];
 
+  // "Other urgent needs" is optional in the app: a blank answer means the child
+  // has no other urgent need, so it scores as 5 (no gap). Marked "assumed" in
+  // the domain table so it is not mistaken for a real answer.
+  const ASSUME_5 = ['s11_1f'];
+
   // likert: { column: '1'–'5' }. Every 1–5 question is required, so a total is
   // only given when all 42 indicators have an answer; otherwise total is null
   // ("not scored") and the domain table shows what is missing.
   function scoreOf(likert) {
     const domains = DOMAINS.map(([title, indicators]) => {
-      let sum = 0, answered = 0;
+      let sum = 0, answered = 0, assumed = 0;
       indicators.forEach(keys => {
-        const vals = keys.map(k => Number(likert?.[k])).filter(v => v >= 1 && v <= 5);
+        let vals = keys.map(k => Number(likert?.[k])).filter(v => v >= 1 && v <= 5);
+        if (!vals.length && keys.length === 1 && ASSUME_5.includes(keys[0])) { vals = [5]; assumed++; }
         if (vals.length) { sum += vals.reduce((a, b) => a + b, 0) / vals.length; answered++; }
       });
-      return { title, sum, answered, count: indicators.length, min: indicators.length, max: indicators.length * 5 };
+      return { title, sum, answered, assumed, count: indicators.length, min: indicators.length, max: indicators.length * 5 };
     });
     const complete = domains.every(d => d.answered === d.count);
     const total = complete ? domains.reduce((a, d) => a + d.sum, 0) : null;
@@ -1060,7 +1066,7 @@
     const rows = s.domains.map(d => `<tr>
         <td>${esc(d.title)}</td>
         <td class="num"><span class="pt-range">${d.min}–${d.max}</span></td>
-        <td class="num">${d.answered} / ${d.count}${d.answered < d.count ? `<span class="pt-score-skip">⚠ ${d.count - d.answered} no answer</span>` : ''}</td>
+        <td class="num">${d.answered} / ${d.count}${d.answered < d.count ? `<span class="pt-score-skip">⚠ ${d.count - d.answered} no answer</span>` : ''}${d.assumed ? `<span class="pt-score-skip" style="color:var(--gray-500);">Other urgent needs blank: scored 5</span>` : ''}</td>
         <td class="num">${d.answered ? d.sum.toFixed(1) : '—'} / ${d.max}</td>
       </tr>`).join('');
     const total = s.total === null ? '—' : s.total.toFixed(1);
